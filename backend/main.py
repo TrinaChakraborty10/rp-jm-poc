@@ -1,5 +1,6 @@
 from fastapi import FastAPI, UploadFile, File
 from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
 import os
 
 from backend.modern_resume_parser import ResumeParser
@@ -7,6 +8,14 @@ from backend.job_matching import normalize, compute_score
 from backend.db import get_connection
 
 app = FastAPI()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 @app.get("/")
 def home():
@@ -54,3 +63,44 @@ def suggested_jobs(email: str):
 
     results.sort(key=lambda x: x["score"], reverse=True)
     return results
+
+@app.post("/apply")
+def apply_for_job(email: str, job_id: int):
+    db = get_connection()
+    cursor = db.cursor()
+
+    query = cursor.execute(query, (email, job_id))
+    db.commit()
+
+    return {"message": "Application submitted successfully"}
+
+@app.post("/shortlist")
+def shortlist_candidate(email: str, job_id: int):
+    db = get_connection()
+    cursor = db.cursor()
+
+    shortlist_query = cursor.execute(shortlist_query, (email, job_id))
+    update_query = cursor.execute(update_query, (email, job_id))
+
+    db.commit()
+
+    return {"message": "Candidate shortlisted successfully"}
+
+@app.post("/login")
+def login(email: str, password: str):
+    db = get_connection()
+    cursor = db.cursor(dictionary = True)
+
+    query = "SELECT * FROM user WHERE user_email = %s and password = %s"
+    cursor.execute(query, (email, password))
+    user = cursor.fetchone()
+
+    if not user :
+        return "Incorrect email or password. Pls. enter once again."
+
+    else :
+        return user
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)
